@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRM Avalanche · Growth Wolves</title>
+<style>
+  :root{--bg:#0f1115;--panel:#171a21;--line:#252a34;--txt:#e8eaf0;--muted:#9aa3b2;--acc:#d4ff3f;--acc2:#7cc4ff;--ok:#3ddc97;--warn:#ffb020}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+  header{padding:20px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.3px}
+  h1 span{color:var(--acc)}
+  .sub{color:var(--muted);font-size:13px}
+  .stats{display:flex;gap:12px;margin-left:auto;flex-wrap:wrap}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:96px}
+  .stat b{display:block;font-size:20px}
+  .stat small{color:var(--muted)}
+  nav{display:flex;gap:6px;padding:14px 24px 0;flex-wrap:wrap}
+  .tablink{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:9px 16px;cursor:pointer;font-size:14px}
+  .tablink.active{background:var(--acc);color:#0b0d10;border-color:var(--acc);font-weight:600}
+  main{padding:18px 24px 40px}
+  .tabcontent{display:none}
+  .tabcontent.active{display:block}
+  .toolbar{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  input[type=search]{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:9px 12px;min-width:240px}
+  .btn{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:9px 14px;cursor:pointer}
+  .btn:hover{border-color:var(--acc2)}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:#1c2029}
+  a{color:var(--acc2);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .empty{color:var(--muted);text-align:center;padding:40px 20px}
+  .badge{font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid var(--line);color:var(--muted)}
+  .badge.discovered{color:var(--acc2);border-color:var(--acc2)}
+  .badge.contacted{color:var(--ok);border-color:var(--ok)}
+  .wa{color:var(--ok);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>CRM <span>Avalanche</span></h1>
+    <div class="sub">Growth Wolves · prospecção B2B</div>
+  </div>
+  <div class="stats" id="stats"></div>
+</header>
+<nav id="tabs"></nav>
+<main id="main"></main>
+<script>
+const SOURCES = [
+  {id:"google", label:"Google B2B", file:"data/leads-google.json", cols:[
+    ["name","Empresa"],["whatsapp","WhatsApp"],["phone","Telefone"],["website","Site"],["instagram","Instagram"],["rating","Nota"],["formatted_address","Endereço"],["status","Status"]]},
+  {id:"instagram", label:"Instagram", file:"data/leads-instagram.json", cols:[
+    ["name","Perfil"],["whatsapp","WhatsApp"],["instagram","@"],["website","Site"],["status","Status"]]},
+  {id:"facebook", label:"Facebook", file:"data/leads-facebook.json", cols:[
+    ["name","Página"],["whatsapp","WhatsApp"],["website","Site"],["status","Status"]]}
+];
+const state = {data:{}, filter:{}};
+
+function el(tag, attrs={}, ...kids){
+  const e=document.createElement(tag);
+  for(const [k,v] of Object.entries(attrs)){ if(k==="class") e.className=v; else if(k==="html") e.innerHTML=v; else e.setAttribute(k,v); }
+  for(const k of kids.flat()){ if(k==null) continue; e.append(k.nodeType?k:document.createTextNode(k)); }
+  return e;
+}
+
+async function load(){
+  await Promise.all(SOURCES.map(async s=>{
+    try{ const r=await fetch(s.file+"?t="+Date.now()); state.data[s.id]= r.ok ? await r.json() : {leads:[]}; }
+    catch(e){ state.data[s.id]={leads:[]}; }
+    if(!state.data[s.id].leads) state.data[s.id].leads=[];
+  }));
+  buildTabs(); buildStats(); renderAll();
+}
+
+function buildStats(){
+  const g=state.data.google?.leads||[], i=state.data.instagram?.leads||[], f=state.data.facebook?.leads||[];
+  const all=[...g,...i,...f];
+  const wa=all.filter(l=>l.whatsapp).length;
+  const last=state.data.google?.last_search||null;
+  const stats=[
+    ["Leads", all.length],
+    ["Com WhatsApp", wa],
+    ["Google", g.length],
+    ["Buscas", (state.data.google?.searches||state.data.google?.total||0)]
+  ];
+  document.getElementById("stats").innerHTML="";
+  for(const [label,val] of stats){
+    document.getElementById("stats").append(el("div",{class:"stat"},el("b",{}," "+val),el("small",{},label)));
+  }
+}
+
+function buildTabs(){
+  const nav=document.getElementById("tabs"); nav.innerHTML="";
+  SOURCES.forEach((s,idx)=>{
+    const b=el("button",{class:"tablink"+(idx===0?" active":""),"data-tab":s.id,onclick:()=>switchTab(s.id)},s.label);
+    nav.append(b);
+  });
+}
+
+function switchTab(id){
+  document.querySelectorAll(".tablink").forEach(b=>b.classList.toggle("active", b.dataset.tab===id));
+  document.querySelectorAll(".tabcontent").forEach(c=>c.classList.toggle("active", c.id===id));
+}
+
+function cell(col, lead){
+  const v = lead[col[0]];
+  if(v==null || v==="") return "";
+  if(col[0]==="whatsapp") return el("span",{class:"wa"}, String(v));
+  if(col[0]==="website") return el("a",{href:v,target:"_blank",rel:"noopener"}, "abrir");
+  if(col[0]==="instagram") { const h=String(v).replace(/^@/,""); return el("a",{href:"https://instagram.com/"+h,target:"_blank",rel:"noopener"}, "@"+h); }
+  if(col[0]==="status") return el("span",{class:"badge "+String(v)}, String(v));
+  if(col[0]==="rating") return String(v) + (lead.user_ratings_total? " ("+lead.user_ratings_total+")" : "");
+  return String(v);
+}
+
+function renderAll(){
+  const main=document.getElementById("main"); main.innerHTML="";
+  SOURCES.forEach((s,idx)=>{
+    const wrap=el("div",{class:"tabcontent"+(idx===0?" active":""),id:s.id});
+    const toolbar=el("div",{class:"toolbar"});
+    const search=el("input",{type:"search",placeholder:"Filtrar "+s.label+"...",oninput:e=>{state.filter[s.id]=e.target.value.toLowerCase(); renderTable(s,wrap);}});
+    toolbar.append(search);
+    wrap.append(toolbar);
+    renderTable(s,wrap);
+    main.append(wrap);
+  });
+}
+
+function renderTable(s,wrap){
+  wrap.querySelectorAll("table,.empty").forEach(n=>n.remove());
+  const q=state.filter[s.id]||"";
+  const leads=(state.data[s.id]?.leads||[]).filter(l=>!q || Object.values(l).some(v=>String(v||"").toLowerCase().includes(q)));
+  if(!leads.length){
+    wrap.append(el("div",{class:"empty"}, "Nenhum lead em "+s.label+". Use o prospector para capturar."));
+    return;
+  }
+  const t=el("table");
+  const thead=el("thead"); const hr=el("tr");
+  s.cols.forEach(c=>hr.append(el("th",{},c[1])));
+  thead.append(hr); t.append(thead);
+  const tb=el("tbody");
+  leads.forEach(l=>{
+    const tr=el("tr");
+    s.cols.forEach(c=>{
+      const td=el("td");
+      const v=cell(c,l); if(v!=null) td.append(v);
+      tr.append(td);
+    });
+    tb.append(tr);
+  });
+  t.append(tb); wrap.append(t);
+}
+
+load();
+</script>
+</body>
+</html>
